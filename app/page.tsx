@@ -193,7 +193,9 @@ function DataTable() {
     state: {
       rowSelection,
       sorting,
-     
+      columnPinning: {
+        left: ["firstName"],
+      },
     },
   });
 
@@ -232,6 +234,7 @@ function DataTable() {
           {/* Header Table */}
           <Table
             renderAsDivs
+            ref={headerScrollRef}
             className="sticky top-0 bg-background z-10 scrollbar-stable overflow-x-auto"
             onScroll={(e) => handleScroll(e, bodyScrollRef)}
           >
@@ -266,14 +269,19 @@ function DataTable() {
 
           {/* Body Table - Virtualized scrolling container */}
           <div
-            ref={tableContainerRef}
+            ref={(el) => {
+              tableContainerRef.current = el;
+              bodyScrollRef.current = el;
+            }}
             className="overflow-auto scrollbar-stable"
+            onScroll={(e) => handleScroll(e, headerScrollRef)}
             style={{
-              height: `400px`,
+              height: `1000px`,
             }}
           >
             <Table
               renderAsDivs
+              className="overflow-visible"
               ref={bodyScrollRef}
               onScroll={(e) => handleScroll(e, headerScrollRef)}
             >

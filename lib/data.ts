@@ -45,9 +45,8 @@ export function getCommonPinningStyles<TData>({
           ? "4px 0 4px -4px var(--border) inset"
           : undefined
       : undefined,
-    left: isPinned === "left" ? `${column.getStart("left")}px` : undefined,
-    right: isPinned === "right" ? `${column.getAfter("right")}px` : undefined,
-    opacity: isPinned ? 0.97 : 1,
+    left: isPinned === "left" ? `8px` : undefined,
+    right: isPinned === "right" ? `8px` : undefined,
     position: isPinned ? "sticky" : "relative",
     background: isPinned ? "var(--background)" : "var(--background)",
     zIndex: isPinned ? 1 : 0,
