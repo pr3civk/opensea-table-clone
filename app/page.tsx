@@ -8,7 +8,6 @@ import {
   getSortedRowModel,
   SortingState,
 } from "@tanstack/react-table";
-
 import { getCoreRowModel, useReactTable } from "@tanstack/react-table";
 
 import { ModeToggle } from "@/components/theme-mode-toggle";
@@ -30,9 +29,13 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { MoreVertical } from "lucide-react";
-import { HTMLProps, useCallback, useRef, useState } from "react";
+import { Loader, MoreVertical } from "lucide-react";
+import { HTMLProps, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
+import { keepPreviousData, useInfiniteQuery } from "@tanstack/react-query";
+import { useDeviceDetection } from "@/hooks/use-device";
+import { DataTableProps } from "@/components/table/types";
+import { DataTable } from "@/components/table/data-table";
 
 export type ClassName = HTMLProps<HTMLElement>["className"];
 
@@ -132,7 +135,7 @@ const columns = [
   }),
   columnHelper.display({
     id: "more",
-    header: (info) => <span className="invisible">action</span>,
+    header: () => <span className="invisible">action</span>,
     cell: () => {
       return (
         <DropdownMenu>
@@ -164,27 +167,23 @@ const columns = [
 ];
 
 export default function Home() {
-  return (
-    <>
-      <ModeToggle />
-      <DataTable />
-    </>
-  );
-}
+  const { data, isFetchingNextPage, fetchNextPage, hasNextPage } = useInfiniteQuery ({
+    queryKey: ["users"],
+    queryFn: ({ pageParam = 1 }: { pageParam: number }) => {
+      return fetch(`/api/users?page=${Number(pageParam)}&limit=50`).then((res) => res.json());
+    },
+    getNextPageParam: (lastPage) => lastPage.page + 1,
+    initialPageParam: 1,
+    placeholderData: keepPreviousData,
+  });
 
-function DataTable() {
   const [rowSelection, setRowSelection] = useState({});
   const [sorting, setSorting] = useState<SortingState>([]);
-  const [rowData] = useState(() => [...createUser(10000)]);
 
-  const tableContainerRef = useRef<HTMLDivElement>(null);
-  const isSyncingRef = useRef(false);
-  const bodyScrollRef = useRef<HTMLDivElement>(null);
-  const headerScrollRef = useRef<HTMLDivElement>(null);
 
   const table = useReactTable<User>({
-    data: rowData,
-    columns,
+    data: useMemo(() => data?.pages.flatMap((page) => page.users) || [], [data]),
+    columns: useMemo(() => columns, []),
     getCoreRowModel: getCoreRowModel(),
     getSortedRowModel: getSortedRowModel(),
     onRowSelectionChange: setRowSelection,
@@ -199,140 +198,13 @@ function DataTable() {
     },
   });
 
-  // Setup virtualization for rows
-  const { rows } = table.getRowModel();
-  const rowVirtualizer = useVirtualizer({
-    count: rows.length,
-    getScrollElement: () => tableContainerRef.current,
-    estimateSize: () => 45, // estimate row height
-    overscan: 10,
-  });
-  const virtualRows = rowVirtualizer.getVirtualItems();
-
-  const handleScroll = useCallback(
-    (
-      e: React.UIEvent<HTMLDivElement>,
-      ref: React.RefObject<HTMLDivElement | null>
-    ) => {
-      if (isSyncingRef.current) return;
-      isSyncingRef.current = true;
-      const x = (e.currentTarget as HTMLDivElement).scrollLeft;
-      if (ref.current) {
-        ref.current.scrollLeft = x;
-      }
-      Promise.resolve().then(() => {
-        isSyncingRef.current = false;
-      });
-    },
-    []
-  );
-
+  
   return (
     <>
-      <div className="border border-border rounded-sm overflow-hidden mx-auto w-full max-w-none">
-        <div className="flex flex-col w-full">
-          {/* Header Table */}
-          <Table
-            renderAsDivs
-            ref={headerScrollRef}
-            className="sticky top-0 bg-background z-10 scrollbar-stable overflow-x-auto"
-            onScroll={(e) => handleScroll(e, bodyScrollRef)}
-          >
-            <TableHeader>
-              {table.getHeaderGroups().map((headerGroup) => (
-                <TableRow
-                  key={headerGroup.id}
-                  className="flex w-full items-center"
-                >
-                  {headerGroup.headers.map((header) => (
-                    <TableHead
-                      key={header.column.id}
-                      colSpan={header.colSpan}
-                      className={cn(
-                        "relative font-semibold grow whitespace-nowrap shrink-0 h-full",
-                        header.column.columnDef.meta?.className
-                      )}
-                      style={{
-                        ...getCommonPinningStyles({ column: header.column }),
-                      }}
-                    >
-                      {flexRender(
-                        header.column.columnDef.header,
-                        header.getContext()
-                      )}
-                    </TableHead>
-                  ))}
-                </TableRow>
-              ))}
-            </TableHeader>
-          </Table>
-
-          {/* Body Table - Virtualized scrolling container */}
-          <div
-            ref={(el) => {
-              tableContainerRef.current = el;
-              bodyScrollRef.current = el;
-            }}
-            className="overflow-auto scrollbar-stable"
-            onScroll={(e) => handleScroll(e, headerScrollRef)}
-            style={{
-              height: `1000px`,
-            }}
-          >
-            <Table
-              renderAsDivs
-              className="overflow-visible"
-              ref={bodyScrollRef}
-              onScroll={(e) => handleScroll(e, headerScrollRef)}
-            >
-              <TableBody
-                className="w-full relative"
-                style={{
-                  height: `${rowVirtualizer.getTotalSize()}px`,
-                }}
-              >
-                {virtualRows.map((virtualItem) => {
-                  const row = rows[virtualItem.index];
-                  return (
-                    <TableRow
-                      key={virtualItem.key}
-                      className="absolute top-0 left-0 flex w-full items-center"
-                      data-state={row.getIsSelected() && "selected"}
-                      style={{
-                        height: `${virtualItem.size}px`,
-                        transform: `translateY(${virtualItem.start}px)`,
-                      }}
-                    >
-                      {row.getVisibleCells().map((cell) => (
-                        <TableCell
-                          key={cell.id}
-                          className={cn(
-                            cell.column.columnDef.meta?.className,
-                            "py-2 grow whitespace-nowrap shrink-0"
-                          )}
-                          style={{
-                            ...getCommonPinningStyles({ column: cell.column }),
-                          }}
-                        >
-                          {flexRender(
-                            cell.column.columnDef.cell,
-                            cell.getContext()
-                          )}
-                        </TableCell>
-                      ))}
-                    </TableRow>
-                  );
-                })}
-              </TableBody>
-            </Table>
-          </div>
-        </div>
-      </div>
-
-      <div className="flex-1 text-sm text-muted-foreground">
-        {table.getSelectedRowModel().rows.length} of{" "}
-        {table.getFilteredRowModel().rows.length} rows selected
-      </div>
+      <ModeToggle />
+      <DataTable table={table} hasNextPage={hasNextPage} isFetchingNextPage={isFetchingNextPage} fetchNextPage={fetchNextPage} />
     </>
   );
 }
+
+
